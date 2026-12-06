@@ -1,0 +1,8 @@
+{
+  "COUZEE_FB_API_KEY": "AIza...",
+  "COUZEE_FB_PROJECT_ID": "couzee-xxxxx",
+  "COUZEE_FB_SENDER_ID": "123456789012",
+  "COUZEE_FB_ANDROID_APP_ID": "1:123456789012:android:abc123",
+  "COUZEE_FB_IOS_APP_ID": "1:123456789012:ios:def456",
+  "COUZEE_WORKER_URL": "https://couzee.namamu.workers.dev"
+}

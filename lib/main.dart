@@ -1,0 +1,308 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import 'config.dart';
+import 'screens/call_screen.dart';
+import 'screens/home_screens.dart';
+import 'screens/setup_screens.dart';
+import 'services/app_state.dart';
+import 'services/backend.dart';
+import 'services/call_service.dart';
+import 'services/ring.dart';
+import 'theme.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Konfigurasi Firebase dibaca dari google-services.json (Android) dan
+  // GoogleService-Info.plist (iOS) yang ditambahkan saat build.
+  await Firebase.initializeApp(options: firebaseOptions());
+  await Backend.signIn();
+  await Ring.init();
+  final app = await AppState.load();
+  runApp(CouzeeApp(app: app));
+}
+
+class CouzeeApp extends StatelessWidget {
+  const CouzeeApp({super.key, required this.app});
+
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Couzee',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(),
+      home: Root(app: app),
+    );
+  }
+}
+
+enum _Overlay { none, setup, avatar, parent, shareGuide }
+
+/// Memilih layar dari keadaan aplikasi dan panggilan, tanpa tumpukan
+/// navigasi yang bisa membingungkan anak.
+class Root extends StatefulWidget {
+  const Root({super.key, required this.app});
+
+  final AppState app;
+
+  @override
+  State<Root> createState() => _RootState();
+}
+
+class _RootState extends State<Root> with WidgetsBindingObserver {
+  Backend? _backend;
+  CallService? _call;
+  PairView? _pair;
+  StreamSubscription? _pairSub;
+  Timer? _heartbeat;
+  _Overlay _overlay = _Overlay.none;
+
+  AppState get app => widget.app;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (app.isSetUp) {
+      _start();
+    } else {
+      _overlay = _Overlay.setup;
+    }
+  }
+
+  Future<void> _start() async {
+    final backend = Backend(app);
+    final call = CallService(backend);
+    await call.init();
+    call.addListener(_onCall);
+    _pairSub = backend.watchPair().listen((p) => setState(() => _pair = p));
+    setState(() {
+      _backend = backend;
+      _call = call;
+    });
+    unawaited(backend.registerPushToken().catchError((_) {}));
+    _goOnline(true);
+  }
+
+  Future<void> _stop() async {
+    _heartbeat?.cancel();
+    await _pairSub?.cancel();
+    _call?.removeListener(_onCall);
+    _call?.dispose();
+    _call = null;
+    _backend = null;
+  }
+
+  /// Status "siap main" diperbarui tiap menit selama aplikasi terbuka.
+  void _goOnline(bool online) {
+    _heartbeat?.cancel();
+    final b = _backend;
+    if (b == null) return;
+    unawaited(b.setOnline(online).catchError((_) {}));
+    if (online) {
+      _heartbeat = Timer.periodic(
+        const Duration(seconds: 60),
+        (_) => b.setOnline(true).catchError((_) {}),
+      );
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Saat berbagi layar, aplikasi ada di belakang game tapi tetap "online".
+    if (_call?.phase == CallPhase.active) return;
+    _goOnline(state == AppLifecycleState.resumed);
+  }
+
+  void _onCall() {
+    final phase = _call!.phase;
+    if (phase != CallPhase.ringing) unawaited(Ring.cancel().catchError((_) {}));
+    if (phase == CallPhase.active) {
+      WakelockPlus.enable();
+    } else {
+      WakelockPlus.disable();
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _stop();
+    super.dispose();
+  }
+
+  Future<void> _openParent() async {
+    if (await parentGate(context)) setState(() => _overlay = _Overlay.parent);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    switch (_overlay) {
+      case _Overlay.setup:
+        return SetupScreen(
+          app: app,
+          onDone: () async {
+            await _stop();
+            setState(() => _overlay = _Overlay.avatar);
+            await _start();
+          },
+        );
+      case _Overlay.avatar:
+        return AvatarScreen(app: app, onDone: () => setState(() => _overlay = _Overlay.none));
+      case _Overlay.parent:
+        return _ParentScreen(
+          app: app,
+          onBack: () => setState(() => _overlay = _Overlay.none),
+          onSetup: () => setState(() => _overlay = _Overlay.setup),
+          onAvatar: () => setState(() => _overlay = _Overlay.avatar),
+        );
+      case _Overlay.shareGuide:
+        return ShareGuideScreen(
+          onCancel: () => setState(() => _overlay = _Overlay.none),
+          onContinue: () async {
+            setState(() => _overlay = _Overlay.none);
+            final messenger = ScaffoldMessenger.of(context);
+            final ok = await _call!.startSharing();
+            if (!ok) {
+              messenger.showSnackBar(
+                const SnackBar(content: Text('Belum bisa berbagi game. Coba lagi, ya!')),
+              );
+            }
+          },
+        );
+      case _Overlay.none:
+        break;
+    }
+
+    final call = _call;
+    final backend = _backend;
+    if (call == null || backend == null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    final cousin = _pair?.cousin ?? const Profile(name: 'Sepupu', avatarId: 'cat');
+
+    switch (call.phase) {
+      case CallPhase.ringing:
+        return IncomingScreen(caller: cousin, onAccept: call.accept, onDecline: () async {
+          await call.decline();
+          call.resetToIdle();
+        });
+      case CallPhase.calling:
+        return MessageScreen(
+          title: 'Menelepon ${cousin.name}...',
+          body: 'Tunggu sebentar, ya',
+          profile: cousin,
+          secondaryLabel: 'Batal',
+          secondaryIsHangUp: true,
+          onSecondary: () => call.hangUp(state: 'missed'),
+        );
+      case CallPhase.notReady:
+        return MessageScreen(
+          title: '${cousin.name} belum siap',
+          body: 'Couzee di iPhone-nya belum dibuka. Coba lagi nanti, ya!',
+          profile: cousin,
+          sleeping: true,
+          primaryLabel: 'Coba lagi',
+          onPrimary: () {
+            call.resetToIdle();
+            call.call(cousinOnline: _pair?.cousinOnline ?? false);
+          },
+          secondaryLabel: 'Kembali ke beranda',
+          onSecondary: call.resetToIdle,
+        );
+      case CallPhase.declined:
+        return MessageScreen(
+          title: '${cousin.name} belum bisa main',
+          body: 'Coba lagi nanti, ya!',
+          profile: cousin,
+          sleeping: true,
+          secondaryLabel: 'Kembali ke beranda',
+          onSecondary: call.resetToIdle,
+        );
+      case CallPhase.active:
+        return CallScreen(
+          call: call,
+          me: app.me,
+          cousin: cousin,
+          onShare: () => setState(() => _overlay = _Overlay.shareGuide),
+        );
+      case CallPhase.ended:
+        WidgetsBinding.instance.addPostFrameCallback((_) => call.resetToIdle());
+        return const Scaffold(body: SizedBox());
+      case CallPhase.idle:
+        return HomeScreen(
+          app: app,
+          pair: _pair,
+          onCall: () => call.call(cousinOnline: _pair?.cousinOnline ?? false),
+          onParent: _openParent,
+        );
+    }
+  }
+}
+
+class _ParentScreen extends StatelessWidget {
+  const _ParentScreen({
+    required this.app,
+    required this.onBack,
+    required this.onSetup,
+    required this.onAvatar,
+  });
+
+  final AppState app;
+  final VoidCallback onBack;
+  final VoidCallback onSetup;
+  final VoidCallback onAvatar;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = czBody.copyWith(fontSize: 13, color: CzColors.muted);
+    Widget card(List<Widget> children) => Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+    );
+    return Scaffold(
+      appBar: AppBar(
+        leading: IconButton(onPressed: onBack, icon: const Icon(Icons.arrow_back_rounded), tooltip: 'Kembali'),
+        title: Text('Menu orang tua', style: czTitle.copyWith(fontSize: 24)),
+        backgroundColor: CzColors.ground,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          card([
+            Text('PASANGAN PERANGKAT', style: label),
+            const SizedBox(height: 6),
+            Text(app.pairCode ?? '-', style: czTitle.copyWith(fontSize: 26, letterSpacing: 3)),
+            Text('Perangkat ini: ${app.role == Role.anak ? 'Anak (iPhone)' : 'Sepupu (tablet)'}',
+                style: czBody.copyWith(fontSize: 14, color: CzColors.muted)),
+            TextButton(onPressed: onSetup, child: const Text('Ubah pengaturan')),
+          ]),
+          card([
+            Text('PROFIL', style: label),
+            const SizedBox(height: 6),
+            Text(app.me.name, style: czBody.copyWith(fontSize: 18)),
+            TextButton(onPressed: onAvatar, child: const Text('Ganti avatar atau foto')),
+          ]),
+          card([
+            Text('CATATAN', style: label),
+            const SizedBox(height: 6),
+            Text(
+              app.role == Role.anak
+                  ? 'Di iPhone, Couzee perlu diperpanjang tiap 7 hari. SideStore melakukannya otomatis saat tersambung Wi-Fi.'
+                  : 'Agar tablet selalu berdering, matikan penghemat baterai untuk Couzee dan izinkan mulai otomatis.',
+              style: czBody.copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+}

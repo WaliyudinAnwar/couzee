@@ -1,0 +1,8 @@
+name = "couzee"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Isi dengan ID proyek Firebase dan ID kunci TURN milikmu (bukan rahasia).
+FIREBASE_PROJECT_ID = "ganti-dengan-id-proyek-firebase"
+TURN_KEY_ID = "ganti-dengan-id-kunci-turn"

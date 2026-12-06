@@ -1,0 +1,76 @@
+package id.couzee.couzee
+
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.res.Configuration
+import android.os.Build
+import android.util.Rational
+import androidx.core.content.ContextCompat
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+/**
+ * Jembatan kecil ke Android untuk hal yang tidak ada di Flutter:
+ * layanan latar saat berbagi layar, suara game, dan jendela wajah kecil (PiP).
+ */
+class MainActivity : FlutterActivity() {
+    private var pipWhileSharing = false
+    private var channel: MethodChannel? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couzee/native").also {
+            it.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "startCaptureService" -> {
+                        val i = Intent(this, CaptureService::class.java)
+                        ContextCompat.startForegroundService(this, i)
+                        result.success(null)
+                    }
+                    "stopCaptureService" -> {
+                        stopService(Intent(this, CaptureService::class.java))
+                        result.success(null)
+                    }
+                    "startGameAudio" -> result.success(GameAudioMixer.start(this))
+                    "stopGameAudio" -> {
+                        GameAudioMixer.stop()
+                        result.success(null)
+                    }
+                    "setPipWhileSharing" -> {
+                        pipWhileSharing = call.arguments as? Boolean ?: false
+                        updatePipParams()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    private fun pipParams(): PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Android 12+: masuk PiP otomatis saat anak pindah ke game.
+            b.setAutoEnterEnabled(pipWhileSharing)
+        }
+        return b.build()
+    }
+
+    private fun updatePipParams() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) pipParams()?.let { setPictureInPictureParams(it) }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (pipWhileSharing && Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.S) {
+            pipParams()?.let { enterPictureInPictureMode(it) }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        channel?.invokeMethod("pipChanged", isInPictureInPictureMode)
+    }
+}
