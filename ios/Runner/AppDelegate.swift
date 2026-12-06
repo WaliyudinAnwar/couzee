@@ -22,6 +22,7 @@ import AVFoundation
     NotificationCenter.default.addObserver(
       forName: AVCaptureSession.didStartRunningNotification, object: nil, queue: nil
     ) { note in
+      guard #available(iOS 16.0, *) else { return }
       guard let session = note.object as? AVCaptureSession,
             session.isMultitaskingCameraAccessSupported,
             !session.isMultitaskingCameraAccessEnabled else { return }

@@ -64,4 +64,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // Sama dengan versi di flutter_webrtc 1.7.0; dibutuhkan GameAudioMixer.
+    compileOnly("io.github.webrtc-sdk:android:150.7871.09")
 }
