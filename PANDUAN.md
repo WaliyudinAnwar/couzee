@@ -77,15 +77,43 @@ Isinya dipakai di langkah 5. Setelah selesai, simpan cadangannya di tempat aman
 (misalnya pengelola sandi) lalu hapus file aslinya. Kunci yang sama membuat APK
 versi baru bisa dipasang di atas versi lama tanpa menghapus data.
 
-## 5. GitHub Secrets
+## 5. GitHub Secrets (total 5)
 
 Di repo `couzee`: **Settings → Secrets and variables → Actions → New repository secret.**
+Untuk setiap secret: isi **Name** dan **Secret**, klik **Add secret**, lalu klik
+**New repository secret** lagi untuk secret berikutnya.
 
-1. `COUZEE_DEFINES` — salin [`couzee-defines.example.json`](couzee-defines.example.json),
-   ganti semua nilainya dengan catatan dari langkah 1 dan 3, lalu tempel seluruh
-   teks JSON itu sebagai isi secret.
-2. `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-   `ANDROID_KEY_PASSWORD` — dari file `kunci-apk-rahasia.txt`.
+Nilai Firebase paling mudah diambil dari file `google-services.json`
+(Firebase **Settings → General → Your apps → aplikasi Android → unduh**),
+dibuka dengan Notepad.
+
+| # | Name | Secret (isi) |
+| --- | --- | --- |
+| 1 | `COUZEE_DEFINES` | teks JSON di bawah |
+| 2 | `ANDROID_KEYSTORE_BASE64` | teks panjang di bawah judul itu di `kunci-apk-rahasia.txt` |
+| 3 | `ANDROID_KEYSTORE_PASSWORD` | baris di bawah judul itu di `kunci-apk-rahasia.txt` |
+| 4 | `ANDROID_KEY_PASSWORD` | baris di bawah judul itu (sama dengan nomor 3) |
+| 5 | `ANDROID_KEY_ALIAS` | `couzee` |
+
+Isi `COUZEE_DEFINES` (ganti nilai `ISI_...`, jangan hapus tanda kutip dan koma):
+
+```json
+{
+  "COUZEE_FB_API_KEY": "ISI_current_key (AIza...)",
+  "COUZEE_FB_PROJECT_ID": "ISI_project_id",
+  "COUZEE_FB_SENDER_ID": "ISI_project_number",
+  "COUZEE_FB_ANDROID_APP_ID": "ISI_mobilesdk_app_id (1:...:android:...)",
+  "COUZEE_FB_IOS_APP_ID": "ISI_App_ID_iOS (1:...:ios:...)",
+  "COUZEE_WORKER_URL": "ISI_alamat_Worker (https://couzee.xxx.workers.dev)"
+}
+```
+
+- `current_key`, `project_number`, `mobilesdk_app_id`, `project_id`: dari `google-services.json`.
+- App ID iOS: Firebase **Settings → General → Your apps → aplikasi iOS**.
+- Alamat Worker: dari langkah 3.
+
+Setelah kelima secret tersimpan, hapus `google-services.json` dan
+`kunci-apk-rahasia.txt` dari laptop (simpan cadangan kunci APK di tempat aman).
 
 ## 6. Build aplikasi
 
