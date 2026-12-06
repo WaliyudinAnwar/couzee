@@ -33,7 +33,12 @@ Yang dibutuhkan: akun Google, akun GitHub (repo `couzee` ini), akun Cloudflare
    Sebuah file JSON terunduh. Ini **rahasia**: jangan diunggah ke GitHub.
    Dipakai di langkah 3, lalu hapus dari laptop.
 
-## 2. Cloudflare TURN (agar panggilan tembus jaringan apa pun)
+## 2. Cloudflare TURN (opsional, dilewati dulu)
+
+Cloudflare meminta kartu untuk mengaktifkan Realtime walau tagihannya $0, jadi
+langkah ini **dilewati dulu**. Panggilan memakai STUN gratis Google, biasanya
+lancar di Wi-Fi rumah. Aktifkan nanti hanya jika panggilan sering gagal tersambung.
+
 
 1. Daftar/masuk di <https://dash.cloudflare.com> (paket Free).
 2. Menu **Realtime → TURN Server → Create** → beri nama `couzee`.
@@ -54,9 +59,10 @@ di Wi-Fi rumah; TURN hanya dipakai jika jaringan memblokir sambungan langsung.
    | Jenis | Nama | Isi |
    | --- | --- | --- |
    | Text | `FIREBASE_PROJECT_ID` | Project ID dari langkah 1.6 |
-   | Text | `TURN_KEY_ID` | Turn Token ID dari langkah 2 |
-   | Secret | `TURN_KEY_API_TOKEN` | API Token dari langkah 2 |
    | Secret | `FCM_SERVICE_ACCOUNT` | seluruh isi file JSON dari langkah 1.7 |
+
+   Jika suatu saat TURN diaktifkan, tambahkan juga `TURN_KEY_ID` (Text) dan
+   `TURN_KEY_API_TOKEN` (Secret) dari langkah 2.
 
 4. Catat alamat Worker, misalnya `https://couzee.namamu.workers.dev`
    → `COUZEE_WORKER_URL`.
