@@ -20,6 +20,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couzee/tones").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "play" -> {
+                    Tones.play(this, call.arguments as? String ?: "incoming")
+                    result.success(null)
+                }
+                "stop" -> {
+                    Tones.stop()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couzee/native").also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {

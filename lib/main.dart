@@ -12,6 +12,7 @@ import 'services/app_state.dart';
 import 'services/backend.dart';
 import 'services/call_service.dart';
 import 'services/ring.dart';
+import 'services/tones.dart';
 import 'theme.dart';
 
 Future<void> main() async {
@@ -114,6 +115,11 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Couzee dibuka saat berdering: dering di aplikasi menggantikan notifikasi.
+    if (state == AppLifecycleState.resumed && _call?.phase == CallPhase.ringing) {
+      unawaited(Ring.cancel().catchError((_) {}));
+      unawaited(Tones.incoming());
+    }
     // Saat berbagi layar, aplikasi ada di belakang game tapi tetap "online".
     if (_call?.phase == CallPhase.active) return;
     _goOnline(state == AppLifecycleState.resumed);
@@ -121,7 +127,19 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
 
   void _onCall() {
     final phase = _call!.phase;
-    if (phase != CallPhase.ringing) unawaited(Ring.cancel().catchError((_) {}));
+    final foreground = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    if (phase != CallPhase.ringing || foreground) {
+      unawaited(Ring.cancel().catchError((_) {}));
+    }
+    // Nada: dering saat ada yang menelepon, nada tunggu saat menelepon.
+    // Di latar belakang, dering tablet datang dari notifikasi.
+    if (phase == CallPhase.ringing) {
+      if (foreground) unawaited(Tones.incoming());
+    } else if (phase == CallPhase.calling) {
+      unawaited(Tones.outgoing());
+    } else {
+      unawaited(Tones.stop());
+    }
     if (phase == CallPhase.active) {
       WakelockPlus.enable();
     } else {
