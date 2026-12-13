@@ -63,7 +63,7 @@ class MainActivity : FlutterActivity() {
 
     private fun pipParams(): PictureInPictureParams? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
-        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(2, 1)) // pil pendek: dua gelembung wajah
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Android 12+: masuk PiP otomatis saat anak pindah ke game.
             b.setAutoEnterEnabled(pipWhileSharing)

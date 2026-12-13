@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -74,62 +75,86 @@ class _CallScreenState extends State<CallScreen> {
     });
   }
 
-  Widget _controls({double size = 64, bool labels = true}) {
+  List<Widget> _actions(double size, bool labels) {
     final sharing = call.iAmSharing;
+    return [
+      RoundAction(
+        icon: sharing ? Icons.stop_screen_share_rounded : Icons.screen_share_rounded,
+        label: sharing ? 'Berhenti' : 'Bagikan',
+        background: CzColors.primary,
+        foreground: Colors.white,
+        onPressed: sharing ? call.stopSharing : widget.onShare,
+        size: size,
+        showLabel: labels,
+      ),
+      RoundAction(
+        icon: _facesHidden ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+        label: _facesHidden ? 'Wajah' : 'Sembunyi',
+        background: Colors.white,
+        foreground: CzColors.ink,
+        onPressed: _toggleFaces,
+        size: size,
+        showLabel: labels,
+      ),
+      RoundAction(
+        icon: Icons.close_rounded,
+        label: 'Tutup',
+        background: CzColors.red,
+        foreground: Colors.white,
+        onPressed: () => call.hangUp(),
+        size: size,
+        showLabel: labels,
+      ),
+    ];
+  }
+
+  Widget _controls({double size = 64, bool labels = true}) {
+    final a = _actions(size, labels);
     return Row(
       mainAxisSize: MainAxisSize.min,
+      children: [a[0], SizedBox(width: size * .25), a[1], SizedBox(width: size * .25), a[2]],
+    );
+  }
+
+  /// Tombol untuk kolom sempit: dua di atas, tombol tutup di bawah.
+  Widget _compactControls({double size = 52}) {
+    final a = _actions(size, false);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        RoundAction(
-          icon: sharing ? Icons.stop_screen_share_rounded : Icons.screen_share_rounded,
-          label: sharing ? 'Berhenti' : 'Bagikan',
-          background: CzColors.primary,
-          foreground: Colors.white,
-          onPressed: sharing ? call.stopSharing : widget.onShare,
-          size: size,
-          showLabel: labels,
-        ),
-        SizedBox(width: size * .25),
-        RoundAction(
-          icon: _facesHidden ? Icons.visibility_rounded : Icons.visibility_off_rounded,
-          label: _facesHidden ? 'Wajah' : 'Sembunyi',
-          background: Colors.white,
-          foreground: CzColors.ink,
-          onPressed: _toggleFaces,
-          size: size,
-          showLabel: labels,
-        ),
-        SizedBox(width: size * .25),
-        RoundAction(
-          icon: Icons.close_rounded,
-          label: 'Tutup',
-          background: CzColors.red,
-          foreground: Colors.white,
-          onPressed: () => call.hangUp(),
-          size: size,
-          showLabel: labels,
-        ),
+        Row(mainAxisSize: MainAxisSize.min, children: [a[0], const SizedBox(width: 8), a[1]]),
+        const SizedBox(height: 8),
+        a[2],
       ],
     );
   }
 
-  Widget _faceTile({required bool mine, double radius = 16}) {
+  /// Gelembung wajah bulat dengan cincin warna: oranye = aku, mint = sepupu.
+  Widget _faceBubble({required bool mine, required double size, double? ring}) {
     final p = mine ? widget.me : widget.cousin;
     final renderer = mine ? call.localFace : call.remoteFace;
     final hasVideo = mine ? renderer.srcObject != null : call.remoteFaceOn;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: Container(
+    final ringWidth = ring ?? (size * .05).clamp(3.0, 8.0);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
         color: mine ? const Color(0xFFFFE7CF) : const Color(0xFFD8F3EA),
+        border: Border.all(
+          color: mine ? const Color(0xFFF6A04D) : const Color(0xFF5CC9A7),
+          width: ringWidth,
+        ),
+      ),
+      child: ClipOval(
         child: Stack(
           fit: StackFit.expand,
           children: [
             Center(
-              child: FractionallySizedBox(
-                widthFactor: .45,
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: ProfilePicture(avatarId: p.avatarId, photoBase64: p.photo, size: 200),
-                ),
+              child: ProfilePicture(
+                avatarId: p.avatarId,
+                photoBase64: p.photo,
+                size: size * .6,
               ),
             ),
             if (hasVideo)
@@ -138,24 +163,18 @@ class _CallScreenState extends State<CallScreen> {
                 mirror: mine,
                 objectFit: RTCVideoViewObjectFit.RTCVideoViewObjectFitCover,
               ),
-            Positioned(
-              left: 8,
-              bottom: 6,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: CzColors.ink.withValues(alpha: .85),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(mine ? 'Kamu' : p.name,
-                    style: czBody.copyWith(color: Colors.white, fontSize: 13)),
-              ),
-            ),
           ],
         ),
       ),
     );
   }
+
+  Widget _bubbleName(String text, {double fontSize = 12}) => Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: czBody.copyWith(color: CzColors.lilacLight, fontSize: fontSize),
+  );
 
   Widget _gameView() => Container(
     color: CzColors.night,
@@ -189,13 +208,23 @@ class _CallScreenState extends State<CallScreen> {
   Widget build(BuildContext context) {
     final Widget body;
     if (call.inPip) {
-      // Jendela kecil di atas game (Android): hanya dua wajah, tanpa tombol.
-      body = Row(
-        children: [
-          Expanded(child: _faceTile(mine: false, radius: 0)),
-          Expanded(child: _faceTile(mine: true, radius: 0)),
-        ],
-      );
+      // Jendela kecil di atas game (Android): dua gelembung wajah, tanpa
+      // tombol. Sepupu lebih besar, aku lebih kecil.
+      body = LayoutBuilder(builder: (context, c) {
+        final big = math.max(24.0, math.min(c.maxHeight * .86, c.maxWidth * .55));
+        return Container(
+          color: CzColors.ink,
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _faceBubble(mine: false, size: big),
+              SizedBox(width: big * .08),
+              _faceBubble(mine: true, size: big * .7),
+            ],
+          ),
+        );
+      });
     } else if (call.cousinSharing) {
       body = _facesHidden ? _watchingFullscreen() : _watchingSplit();
     } else {
@@ -224,16 +253,20 @@ class _CallScreenState extends State<CallScreen> {
         SafeArea(
           left: false,
           child: SizedBox(
-            width: 208,
+            width: 136,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+              padding: const EdgeInsets.fromLTRB(8, 14, 8, 10),
               child: Column(
                 children: [
-                  SizedBox(height: 120, child: _faceTile(mine: false)),
-                  const SizedBox(height: 8),
-                  SizedBox(height: 120, child: _faceTile(mine: true)),
+                  _faceBubble(mine: false, size: 84, ring: 4),
+                  const SizedBox(height: 6),
+                  _bubbleName(widget.cousin.name),
+                  const SizedBox(height: 10),
+                  _faceBubble(mine: true, size: 64, ring: 3),
+                  const SizedBox(height: 6),
+                  _bubbleName('Kamu'),
                   const Spacer(),
-                  FittedBox(child: _controls(size: 56)),
+                  FittedBox(child: _compactControls(size: 52)),
                 ],
               ),
             ),
@@ -386,16 +419,34 @@ class _CallScreenState extends State<CallScreen> {
                       child: Text('Wajah disembunyikan',
                           style: czBody.copyWith(color: CzColors.lilacMid, fontSize: 18)),
                     )
-                  : Flex(
-                      direction: MediaQuery.orientationOf(context) == Orientation.landscape
-                          ? Axis.horizontal
-                          : Axis.vertical,
-                      children: [
-                        Expanded(child: _faceTile(mine: false, radius: 28)),
-                        const SizedBox(width: 20, height: 20),
-                        Expanded(child: _faceTile(mine: true, radius: 28)),
-                      ],
-                    ),
+                  : LayoutBuilder(builder: (context, c) {
+                      final landscape = c.maxWidth > c.maxHeight;
+                      // Dua lingkaran besar, sebesar ruang yang ada.
+                      const label = 40.0;
+                      final size = math.max(
+                        40.0,
+                        landscape
+                            ? math.min(c.maxHeight - label, (c.maxWidth - 72) / 2)
+                            : math.min((c.maxHeight - 2 * label - 24) / 2, c.maxWidth),
+                      );
+                      Widget person(bool mine) => Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _faceBubble(mine: mine, size: size),
+                          const SizedBox(height: 10),
+                          _bubbleName(mine ? 'Kamu' : widget.cousin.name, fontSize: 18),
+                        ],
+                      );
+                      return Flex(
+                        direction: landscape ? Axis.horizontal : Axis.vertical,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          person(false),
+                          SizedBox(width: landscape ? 72 : 0, height: landscape ? 0 : 24),
+                          person(true),
+                        ],
+                      );
+                    }),
             ),
             const SizedBox(height: 16),
             _controls(size: 72),
