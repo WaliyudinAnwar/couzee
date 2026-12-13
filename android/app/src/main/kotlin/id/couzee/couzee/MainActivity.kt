@@ -20,6 +20,19 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couzee/tones").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "play" -> {
+                    Tones.play(this, call.arguments as? String ?: "incoming")
+                    result.success(null)
+                }
+                "stop" -> {
+                    Tones.stop()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couzee/native").also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -50,7 +63,7 @@ class MainActivity : FlutterActivity() {
 
     private fun pipParams(): PictureInPictureParams? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
-        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(16, 9))
+        val b = PictureInPictureParams.Builder().setAspectRatio(Rational(2, 1)) // pil pendek: dua gelembung wajah
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             // Android 12+: masuk PiP otomatis saat anak pindah ke game.
             b.setAutoEnterEnabled(pipWhileSharing)

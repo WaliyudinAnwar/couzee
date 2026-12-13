@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../config.dart';
 import 'app_state.dart';
 import 'backend.dart';
+import 'tones.dart';
 
 enum CallPhase { idle, calling, ringing, active, ended, notReady, declined }
 
@@ -105,7 +106,8 @@ class CallService extends ChangeNotifier {
       kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
       init: RTCRtpTransceiverInit(direction: TransceiverDirection.SendRecv),
     );
-    await _limitBitrate();
+    await _preferHardwareCodec();
+    await _tuneSenders();
     final offer = await _pc!.createOffer();
     await _pc!.setLocalDescription(offer);
     await backend.callDoc.set({
@@ -125,6 +127,7 @@ class CallService extends ChangeNotifier {
   }
 
   Future<void> accept() async {
+    await Tones.stop();
     final snap = await backend.callDoc.get();
     final d = snap.data();
     if (d == null || d['state'] != 'ringing') return;
@@ -143,7 +146,7 @@ class CallService extends ChangeNotifier {
     for (final t in [_audioT!, _faceT!, _screenT!]) {
       await t.setDirection(TransceiverDirection.SendRecv);
     }
-    await _limitBitrate();
+    await _preferHardwareCodec();
     final answer = await _pc!.createAnswer();
     await _pc!.setLocalDescription(answer);
     await backend.callDoc.update({
@@ -152,6 +155,7 @@ class CallService extends ChangeNotifier {
     });
     _listenCandidates();
     _flushCandidates();
+    await _tuneSenders();
     _set(CallPhase.active);
   }
 
@@ -197,6 +201,7 @@ class CallService extends ChangeNotifier {
       final track = _screenStream!.getVideoTracks().first;
       track.onEnded = () => stopSharing();
       await _screenT!.sender.replaceTrack(track);
+      await _tuneSenders(sharing: true);
       if (Platform.isAndroid) {
         // Suara game (Android 10 ke atas) dicampur ke suara mic secara native.
         await _native.invokeMethod('startGameAudio');
@@ -254,10 +259,20 @@ class CallService extends ChangeNotifier {
       },
     });
     localFace.srcObject = _localStream;
+    // Suara lewat speaker (atau earphone Bluetooth jika tersambung),
+    // bukan speaker telinga iPhone.
+    try {
+      await Helper.setSpeakerphoneOnButPreferBluetooth();
+    } catch (_) {}
     final ice = await backend.iceServers();
     _pc = await createPeerConnection({
       'iceServers': ice,
       'sdpSemantics': 'unified-plan',
+      // Satu jalur jaringan untuk suara, wajah, dan game.
+      'bundlePolicy': 'max-bundle',
+      'rtcpMuxPolicy': 'require',
+      // Tetap mencari jalur baru jika Wi-Fi sempat goyah.
+      'continualGatheringPolicy': 'gather_continually',
     });
     _pc!.onIceCandidate = (c) {
       if (c.candidate == null) return;
@@ -299,23 +314,72 @@ class CallService extends ChangeNotifier {
     }
   }
 
-  Future<void> _limitBitrate() async {
-    Future<void> limit(RTCRtpTransceiver? t, int bps) async {
+  /// Mengutamakan H.264. iPhone dan tablet sama-sama punya chip khusus
+  /// H.264, jadi video dikodekan oleh perangkat keras: lebih ringan, lebih
+  /// dingin, dan frame tidak tersendat. VP8 tetap jadi cadangan.
+  Future<void> _preferHardwareCodec() async {
+    try {
+      final caps = await getRtpSenderCapabilities('video');
+      final codecs = caps.codecs ?? <RTCRtpCodecCapability>[];
+      bool isH264(RTCRtpCodecCapability c) => c.mimeType.toLowerCase() == 'video/h264';
+      int rank(RTCRtpCodecCapability c) {
+        if (!isH264(c)) return c.mimeType.toLowerCase() == 'video/vp8' ? 2 : 3;
+        final fmtp = c.sdpFmtpLine ?? '';
+        // packetization-mode=1 + profil dasar paling cocok di semua perangkat.
+        return fmtp.contains('packetization-mode=1') && fmtp.contains('42e0') ? 0 : 1;
+      }
+      if (!codecs.any(isH264)) return;
+      final ordered = [...codecs]..sort((a, b) => rank(a).compareTo(rank(b)));
+      for (final t in [_faceT, _screenT]) {
+        await t?.setCodecPreferences(ordered);
+      }
+    } catch (e) {
+      debugPrint('preferHardwareCodec gagal: $e');
+    }
+  }
+
+  /// Mengatur kualitas kirim. Layar game: utamakan gerakan mulus (frame tetap
+  /// tinggi, resolusi boleh turun saat jaringan lambat). Wajah: dikirim lebih
+  /// ringan saat ada yang berbagi game, karena hanya tampil kecil.
+  Future<void> _tuneSenders({bool? sharing}) async {
+    final gameOn = sharing ?? sharer != null;
+    Future<void> apply(RTCRtpTransceiver? t, RTCRtpEncoding enc, RTCDegradationPreference pref) async {
       final sender = t?.sender;
       if (sender == null) return;
-      final params = sender.parameters;
-      final enc = params.encodings;
-      if (enc == null || enc.isEmpty) return;
-      for (final e in enc) {
-        e.maxBitrate = bps;
+      try {
+        await sender.setParameters(RTCRtpParameters(
+          encodings: [enc],
+          degradationPreference: pref,
+        ));
+      } catch (e) {
+        debugPrint('tuneSenders gagal: $e');
       }
-      await sender.setParameters(params);
     }
 
-    try {
-      await limit(_faceT, Quality.faceMaxBitrate);
-      await limit(_screenT, Quality.screenMaxBitrate);
-    } catch (_) {}
+    await apply(
+      _faceT,
+      RTCRtpEncoding(
+        active: true,
+        maxBitrate: gameOn ? Quality.faceWhileSharingBitrate : Quality.faceMaxBitrate,
+        maxFramerate: gameOn ? Quality.faceWhileSharingFps : Quality.faceFps,
+        scaleResolutionDownBy: gameOn ? Quality.faceWhileSharingScale : 1.0,
+        numTemporalLayers: null,
+      ),
+      RTCDegradationPreference.BALANCED,
+    );
+    await apply(
+      _screenT,
+      RTCRtpEncoding(
+        active: true,
+        maxBitrate: Quality.screenMaxBitrate,
+        minBitrate: Quality.screenMinBitrate,
+        maxFramerate: Quality.screenFps,
+        // Layar iPhone 12 sangat tajam (2532 px); dikirim setengahnya saja.
+        scaleResolutionDownBy: Platform.isIOS ? 2.0 : 1.0,
+        numTemporalLayers: null,
+      ),
+      RTCDegradationPreference.MAINTAIN_FRAMERATE,
+    );
   }
 
   void _listenCandidates() {
@@ -367,6 +431,7 @@ class CallService extends ChangeNotifier {
       // Hanya satu layar game yang tampil: jika sepupu mulai berbagi,
       // siaran di perangkat ini berhenti sendiri.
       if (cousinSharing && _screenStream != null) unawaited(_stopScreenTracks());
+      unawaited(_tuneSenders());
       notifyListeners();
     }
 
@@ -382,6 +447,7 @@ class CallService extends ChangeNotifier {
       await _pc?.setRemoteDescription(RTCSessionDescription(a['sdp'], a['type']));
       _remoteSet = true;
       _flushCandidates();
+      await _tuneSenders();
       _set(CallPhase.active);
     } else if (state == 'declined' && phase == CallPhase.calling && id == _callId) {
       await _hangupLocal();

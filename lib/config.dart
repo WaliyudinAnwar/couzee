@@ -14,16 +14,27 @@ const List<Map<String, Object>> fallbackIceServers = [
   },
 ];
 
-/// Pengaturan kualitas untuk tablet RAM 4 GB (lihat dokumen rencana).
+/// Pengaturan kualitas video. Keduanya di Wi-Fi, jadi bitrate boleh tinggi;
+/// WebRTC tetap menurunkannya sendiri jika jaringan sedang lambat.
 class Quality {
-  static const screenWidth = 960;
-  static const screenHeight = 540;
-  static const screenFps = 15;
-  static const faceWidth = 320;
-  static const faceHeight = 240;
-  static const faceFps = 15;
-  static const screenMaxBitrate = 900 * 1000;
-  static const faceMaxBitrate = 150 * 1000;
+  // Layar game: gerakan halus lebih penting daripada ketajaman.
+  static const screenWidth = 1280;
+  static const screenHeight = 720;
+  static const screenFps = 30;
+  static const screenMaxBitrate = 2500 * 1000;
+  static const screenMinBitrate = 300 * 1000;
+
+  // Video wajah, seperti panggilan video biasa.
+  static const faceWidth = 640;
+  static const faceHeight = 480;
+  static const faceFps = 24;
+  static const faceMaxBitrate = 700 * 1000;
+
+  // Saat ada yang berbagi game, wajah hanya tampil kecil: dikirim lebih
+  // ringan supaya tenaga dan jaringan dipakai untuk layar game.
+  static const faceWhileSharingScale = 2.0;
+  static const faceWhileSharingFps = 15;
+  static const faceWhileSharingBitrate = 250 * 1000;
 }
 
 /// Detik sebelum tombol dan tab wajah hilang sendiri.
