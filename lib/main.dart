@@ -131,12 +131,13 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     if (phase != CallPhase.ringing || foreground) {
       unawaited(Ring.cancel().catchError((_) {}));
     }
-    // Nada: dering saat ada yang menelepon, nada tunggu saat menelepon.
-    // Di latar belakang, dering tablet datang dari notifikasi.
+    // Nada: dering saat ada yang menelepon. Di latar belakang, dering tablet
+    // datang dari notifikasi. Nada tunggu dimulai oleh CallService setelah
+    // kamera dan mikrofon siap (lihat CallService.call).
     if (phase == CallPhase.ringing) {
       if (foreground) unawaited(Tones.incoming());
     } else if (phase == CallPhase.calling) {
-      unawaited(Tones.outgoing());
+      // biarkan nada tunggu berjalan
     } else {
       unawaited(Tones.stop());
     }

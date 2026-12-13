@@ -51,6 +51,21 @@ class CallService extends ChangeNotifier {
   bool inPip = false;
 
   Future<void> init() async {
+    if (Platform.isIOS) {
+      // Panggilan video lewat speaker utama (atau Bluetooth), bukan speaker
+      // telinga, dan pengaturan ini tetap dipakai saat suara WebRTC aktif.
+      try {
+        await Helper.setAppleAudioConfiguration(AppleAudioConfiguration(
+          appleAudioCategory: AppleAudioCategory.playAndRecord,
+          appleAudioCategoryOptions: {
+            AppleAudioCategoryOption.defaultToSpeaker,
+            AppleAudioCategoryOption.allowBluetooth,
+            AppleAudioCategoryOption.allowBluetoothA2DP,
+          },
+          appleAudioMode: AppleAudioMode.videoChat,
+        ));
+      } catch (_) {}
+    }
     _native.setMethodCallHandler((c) async {
       if (c.method == 'pipChanged') {
         inPip = c.arguments == true;
@@ -92,6 +107,9 @@ class CallService extends ChangeNotifier {
     _callId = DateTime.now().millisecondsSinceEpoch.toString();
     await _clearCandidates();
     await _createPeer();
+    // Nada tunggu baru dimulai setelah mikrofon aktif: di iPhone, menyalakan
+    // mikrofon mengubah sesi suara dan bisa memindahkan nada ke speaker telinga.
+    if (phase == CallPhase.calling) unawaited(Tones.outgoing());
     _audioT = await _pc!.addTransceiver(
       track: _localStream!.getAudioTracks().first,
       kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,

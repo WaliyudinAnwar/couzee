@@ -67,10 +67,13 @@ final class Tones {
   static let shared = Tones()
   private var player: AVAudioPlayer?
   private var registrar: FlutterPluginRegistrar?
+  private var channel: FlutterMethodChannel?
 
   func attach(_ registrar: FlutterPluginRegistrar) {
+    NSLog("Couzee Tones: siap")
     self.registrar = registrar
     let channel = FlutterMethodChannel(name: "couzee/tones", binaryMessenger: registrar.messenger())
+    self.channel = channel
     channel.setMethodCallHandler { [weak self] call, result in
       switch call.method {
       case "play":
@@ -87,23 +90,64 @@ final class Tones {
 
   private func play(kind: String) {
     stop()
-    guard let registrar = registrar else { return }
     let incoming = kind == "incoming"
-    let asset = incoming ? "assets/sounds/dering_masuk.wav" : "assets/sounds/nada_tunggu.wav"
-    let key = registrar.lookupKey(forAsset: asset)
-    guard let path = Bundle.main.path(forResource: key, ofType: nil) else { return }
-    let session = AVAudioSession.sharedInstance()
-    if session.category != .playAndRecord {
-      // Belum ada panggilan: bunyikan lewat speaker walau tombol senyap aktif.
-      try? session.setCategory(.playback, options: [.mixWithOthers])
-      try? session.setActive(true)
+    guard let url = soundURL(incoming ? "dering_masuk.wav" : "nada_tunggu.wav") else {
+      NSLog("Couzee Tones: file suara tidak ditemukan")
+      return
     }
-    guard let p = try? AVAudioPlayer(contentsOf: URL(fileURLWithPath: path)) else { return }
-    p.numberOfLoops = -1
-    p.volume = incoming ? 1.0 : 0.6
-    p.prepareToPlay()
-    p.play()
-    player = p
+    // Sesi suara diatur jelas setiap kali, karena setelah panggilan pertama
+    // iPhone masih memakai mode telepon yang mengarahkan suara ke speaker
+    // telinga (sangat pelan), dan sesinya bisa belum aktif.
+    let session = AVAudioSession.sharedInstance()
+    do {
+      if incoming {
+        // Belum ada panggilan: speaker biasa, tetap bunyi walau mode senyap.
+        try session.setCategory(.playback, mode: .default, options: [])
+      } else {
+        // Sedang menelepon: tetap mode panggilan, tapi lewat speaker utama.
+        try session.setCategory(
+          .playAndRecord, mode: .videoChat,
+          options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP])
+      }
+      try session.setActive(true)
+      if !incoming && !Tones.bluetoothConnected(session) {
+        try? session.overrideOutputAudioPort(.speaker)
+      }
+    } catch {
+      NSLog("Couzee Tones: sesi suara gagal: \(error)")
+    }
+    do {
+      let p = try AVAudioPlayer(contentsOf: url)
+      p.numberOfLoops = -1
+      p.volume = incoming ? 1.0 : 0.7
+      p.prepareToPlay()
+      if !p.play() { NSLog("Couzee Tones: gagal memutar") }
+      player = p
+    } catch {
+      NSLog("Couzee Tones: \(error)")
+    }
+  }
+
+  /// Lokasi file suara di dalam aplikasi (aset Flutter).
+  private func soundURL(_ name: String) -> URL? {
+    let asset = "assets/sounds/" + name
+    var keys: [String] = []
+    if let registrar = registrar { keys.append(registrar.lookupKey(forAsset: asset)) }
+    keys.append("Frameworks/App.framework/flutter_assets/" + asset)
+    for key in keys {
+      if let path = Bundle.main.path(forResource: key, ofType: nil) {
+        return URL(fileURLWithPath: path)
+      }
+      let url = Bundle.main.bundleURL.appendingPathComponent(key)
+      if FileManager.default.fileExists(atPath: url.path) { return url }
+    }
+    return nil
+  }
+
+  private static func bluetoothConnected(_ session: AVAudioSession) -> Bool {
+    session.currentRoute.outputs.contains {
+      [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .headphones].contains($0.portType)
+    }
   }
 
   private func stop() {
