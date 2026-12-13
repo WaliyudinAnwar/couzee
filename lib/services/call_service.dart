@@ -95,11 +95,11 @@ class CallService extends ChangeNotifier {
 
   // ---------------------------------------------------------------- memanggil
 
-  Future<void> call({required bool cousinOnline}) async {
+  Future<void> call({required bool cousinOnline, required bool cousinIsIphone}) async {
     if (phase != CallPhase.idle && phase != CallPhase.ended) return;
     // iPhone tidak bisa dibunyikan dari server (tanpa akun Apple berbayar),
     // jadi panggilan ke iPhone hanya jalan jika aplikasinya sedang terbuka.
-    if (otherRole(me) == Role.anak && !cousinOnline) {
+    if (cousinIsIphone && !cousinOnline) {
       _set(CallPhase.notReady);
       return;
     }
@@ -194,13 +194,23 @@ class CallService extends ChangeNotifier {
 
   /// Memulai berbagi seluruh layar (dan suara game) dari perangkat ini.
   /// Dipanggil setelah anak melihat layar panduan izin.
+  /// Alasan singkat jika berbagi layar gagal, untuk ditampilkan ke anak/orang tua.
+  String? shareError;
+
   Future<bool> startSharing() async {
-    if (_pc == null) return false;
+    shareError = null;
+    if (_pc == null || _screenT == null) {
+      shareError = 'panggilan belum tersambung';
+      return false;
+    }
     try {
       if (Platform.isAndroid) {
         // Urutan wajib Android 14: izin dulu, lalu layanan latar, lalu rekam.
         final allowed = await Helper.requestCapturePermission();
-        if (!allowed) return false;
+        if (!allowed) {
+          shareError = 'izin rekam layar tidak diberikan';
+          return false;
+        }
         await _native.invokeMethod('startCaptureService');
       }
       final constraints = <String, dynamic>{
@@ -222,13 +232,20 @@ class CallService extends ChangeNotifier {
       await _tuneSenders(sharing: true);
       if (Platform.isAndroid) {
         // Suara game (Android 10 ke atas) dicampur ke suara mic secara native.
-        await _native.invokeMethod('startGameAudio');
+        // Jika gagal, berbagi layar tetap jalan (suara game lewat mic).
+        try {
+          await _native.invokeMethod('startGameAudio');
+        } catch (e) {
+          debugPrint('startGameAudio gagal: $e');
+        }
         await _native.invokeMethod('setPipWhileSharing', true);
       }
       await backend.callDoc.update({'sharer': me.name});
       return true;
     } catch (e) {
       debugPrint('startSharing gagal: $e');
+      final text = e.toString();
+      shareError = text.length > 120 ? text.substring(0, 120) : text;
       await _stopScreenTracks();
       return false;
     }
@@ -392,8 +409,9 @@ class CallService extends ChangeNotifier {
         maxBitrate: Quality.screenMaxBitrate,
         minBitrate: Quality.screenMinBitrate,
         maxFramerate: Quality.screenFps,
-        // Layar iPhone 12 sangat tajam (2532 px); dikirim setengahnya saja.
-        scaleResolutionDownBy: Platform.isIOS ? 2.0 : 1.0,
+        // iPhone: ekstensi siaran sudah mengecilkan ke lebar 960 px.
+        // Tablet: layar 1920x1200 direkam penuh, dikirim sekitar 1280x800.
+        scaleResolutionDownBy: Platform.isIOS ? 1.0 : 1.5,
         numTemporalLayers: null,
       ),
       RTCDegradationPreference.MAINTAIN_FRAMERATE,

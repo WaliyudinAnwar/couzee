@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -87,6 +88,8 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
       _call = call;
     });
     unawaited(backend.registerPushToken().catchError((_) {}));
+    // Kirim profil (termasuk jenis perangkat) setiap aplikasi dibuka.
+    unawaited(backend.publishProfile().catchError((_) {}));
     _goOnline(true);
   }
 
@@ -189,8 +192,13 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
             final messenger = ScaffoldMessenger.of(context);
             final ok = await _call!.startSharing();
             if (!ok) {
+              final why = _call?.shareError;
               messenger.showSnackBar(
-                const SnackBar(content: Text('Belum bisa berbagi game. Coba lagi, ya!')),
+                SnackBar(
+                  duration: const Duration(seconds: 8),
+                  content: Text('Belum bisa berbagi game. Coba lagi, ya!'
+                      '${why == null ? '' : '\n($why)'}'),
+                ),
               );
             }
           },
@@ -230,7 +238,10 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
           primaryLabel: 'Coba lagi',
           onPrimary: () {
             call.resetToIdle();
-            call.call(cousinOnline: _pair?.cousinOnline ?? false);
+            call.call(
+              cousinOnline: _pair?.cousinOnline ?? false,
+              cousinIsIphone: _pair?.cousinIsIphone ?? false,
+            );
           },
           secondaryLabel: 'Kembali ke beranda',
           onSecondary: call.resetToIdle,
@@ -258,7 +269,10 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
         return HomeScreen(
           app: app,
           pair: _pair,
-          onCall: () => call.call(cousinOnline: _pair?.cousinOnline ?? false),
+          onCall: () => call.call(
+            cousinOnline: _pair?.cousinOnline ?? false,
+            cousinIsIphone: _pair?.cousinIsIphone ?? false,
+          ),
           onParent: _openParent,
         );
     }
@@ -300,7 +314,7 @@ class _ParentScreen extends StatelessWidget {
             Text('PASANGAN PERANGKAT', style: label),
             const SizedBox(height: 6),
             Text(app.pairCode ?? '-', style: czTitle.copyWith(fontSize: 26, letterSpacing: 3)),
-            Text('Perangkat ini: ${app.role == Role.anak ? 'Anak (iPhone)' : 'Sepupu (tablet)'}',
+            Text('Perangkat ini: ${app.role == Role.anak ? 'Pemain 1' : 'Pemain 2'} (${Platform.isIOS ? 'iPhone' : 'Android'})',
                 style: czBody.copyWith(fontSize: 14, color: CzColors.muted)),
             TextButton(onPressed: onSetup, child: const Text('Ubah pengaturan')),
           ]),
@@ -314,7 +328,7 @@ class _ParentScreen extends StatelessWidget {
             Text('CATATAN', style: label),
             const SizedBox(height: 6),
             Text(
-              app.role == Role.anak
+              Platform.isIOS
                   ? 'Di iPhone, Couzee perlu diperpanjang tiap 7 hari. SideStore melakukannya otomatis saat tersambung Wi-Fi.'
                   : 'Agar tablet selalu berdering, matikan penghemat baterai untuk Couzee dan izinkan mulai otomatis.',
               style: czBody.copyWith(fontSize: 15, fontWeight: FontWeight.w700),

@@ -84,12 +84,12 @@ class _SetupScreenState extends State<SetupScreen> {
             const SizedBox(height: 4),
             Text('Diisi sekali di setiap perangkat.', style: label),
             const SizedBox(height: 20),
-            Text('Perangkat ini milik', style: label),
+            Text('Perangkat ini (pilih berbeda di tiap perangkat, bebas yang mana)', style: label),
             const SizedBox(height: 8),
             SegmentedButton<Role>(
               segments: const [
-                ButtonSegment(value: Role.anak, label: Text('Anak (iPhone)')),
-                ButtonSegment(value: Role.sepupu, label: Text('Sepupu (tablet)')),
+                ButtonSegment(value: Role.anak, label: Text('Pemain 1')),
+                ButtonSegment(value: Role.sepupu, label: Text('Pemain 2')),
               ],
               selected: {?_role},
               emptySelectionAllowed: true,

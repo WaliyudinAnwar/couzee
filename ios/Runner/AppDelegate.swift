@@ -35,28 +35,81 @@ import AVFoundation
     }
   }
 
-  /// SideStore menandatangani ulang aplikasi dan bisa menambahkan ID tim ke
+  /// SideStore menandatangani ulang aplikasi dan menambahkan ID tim ke
   /// bundle ID serta App Group. flutter_webrtc membaca nama App Group dan
-  /// ekstensi dari Info.plist, jadi nilainya disesuaikan saat aplikasi mulai.
+  /// ekstensi siaran dari Info.plist, jadi nilainya diganti dengan nama yang
+  /// benar-benar terpasang di iPhone ini.
   static func fixSideloadedIdentifiers() {
+    let bundleId = Bundle.main.bundleIdentifier ?? "id.couzee.couzee"
+
+    // ID ekstensi siaran: dibaca langsung dari ekstensi yang terpasang.
+    var extensionId = bundleId + ".broadcast"
+    if let plugins = Bundle.main.builtInPlugInsURL,
+       let items = try? FileManager.default.contentsOfDirectory(
+         at: plugins, includingPropertiesForKeys: nil) {
+      for url in items where url.pathExtension == "appex" {
+        if let id = Bundle(url: url)?.bundleIdentifier, id.hasSuffix("broadcast") || id.contains("broadcast") {
+          extensionId = id
+        }
+      }
+    }
+
+    // App Group: pakai yang benar-benar bisa dibuka.
     let base = "group.id.couzee.couzee"
     var candidates: [String] = []
     if let fromPlist = Bundle.main.object(forInfoDictionaryKey: "RTCAppGroupIdentifier") as? String {
       candidates.append(fromPlist)
     }
-    let bundleId = Bundle.main.bundleIdentifier ?? "id.couzee.couzee"
-    candidates.append("group." + bundleId)
     if bundleId.hasPrefix("id.couzee.couzee.") {
       candidates.append(base + "." + String(bundleId.dropFirst("id.couzee.couzee.".count)))
     }
+    candidates.append("group." + bundleId)
     candidates.append(base)
     let group = candidates.first {
       FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) != nil
     }
-    let raw = Bundle.main.perform(NSSelectorFromString("infoDictionary"))?.takeUnretainedValue()
-    guard let info = raw as? NSMutableDictionary else { return }
-    if let group = group { info["RTCAppGroupIdentifier"] = group }
-    info["RTCScreenSharingExtension"] = bundleId + ".broadcast"
+    NSLog("Couzee: bundle=\(bundleId) ekstensi=\(extensionId) appGroup=\(group ?? "TIDAK ADA")")
+
+    var patch: [String: Any] = ["RTCScreenSharingExtension": extensionId]
+    if let group = group { patch["RTCAppGroupIdentifier"] = group }
+    InfoPatch.install(patch)
+  }
+}
+
+/// Mengganti beberapa nilai Info.plist aplikasi saat berjalan, dengan menukar
+/// metode `infoDictionary` milik NSBundle (hanya untuk bundle utama).
+enum InfoPatch {
+  static var values: [String: Any] = [:]
+  private static var installed = false
+  private static var patched: NSDictionary?
+
+  static func install(_ newValues: [String: Any]) {
+    values = newValues
+    patched = nil
+    guard !installed else { return }
+    installed = true
+    let cls: AnyClass = Bundle.self
+    guard let original = class_getInstanceMethod(cls, #selector(getter: Bundle.infoDictionary)),
+          let replacement = class_getInstanceMethod(cls, #selector(Bundle.couzeeInfoDictionary))
+    else { return }
+    method_exchangeImplementations(original, replacement)
+  }
+
+  static func dictionary(from original: [String: Any]?) -> [String: Any]? {
+    if let p = patched { return p as? [String: Any] }
+    var d = original ?? [:]
+    for (k, v) in values { d[k] = v }
+    patched = d as NSDictionary
+    return d
+  }
+}
+
+extension Bundle {
+  @objc func couzeeInfoDictionary() -> [String: Any]? {
+    // Setelah ditukar, memanggil metode ini menjalankan aslinya.
+    let original = couzeeInfoDictionary()
+    guard self == Bundle.main else { return original }
+    return InfoPatch.dictionary(from: original)
   }
 }
 

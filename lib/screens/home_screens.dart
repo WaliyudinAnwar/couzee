@@ -28,7 +28,7 @@ class HomeScreen extends StatelessWidget {
     final cousin = pair?.cousin;
     final online = pair?.cousinOnline ?? false;
     // Tablet selalu bisa dibunyikan; iPhone hanya saat aplikasinya terbuka.
-    final cousinIsIphone = app.role == Role.sepupu;
+    final cousinIsIphone = pair?.cousinIsIphone ?? false;
     final status = !cousinIsIphone
         ? 'Siap ditelepon'
         : online

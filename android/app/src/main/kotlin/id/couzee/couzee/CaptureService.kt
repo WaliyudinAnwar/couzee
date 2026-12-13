@@ -42,10 +42,20 @@ class CaptureService : Service() {
                 type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA or
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             }
-            startForeground(ID, n, type)
+            try {
+                startForeground(ID, n, type)
+            } catch (e: Exception) {
+                // Beberapa ROM menolak tipe kamera/mikrofon; perekaman layar
+                // tetap yang paling penting.
+                startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            }
         } else {
             startForeground(ID, n)
         }
+        // Beri tahu aplikasi bahwa layanan sudah berjalan: Android 14 menolak
+        // perekaman layar jika layanan ini belum aktif.
+        onStarted?.invoke()
+        onStarted = null
         return START_NOT_STICKY
     }
 
@@ -55,6 +65,7 @@ class CaptureService : Service() {
     }
 
     companion object {
+        var onStarted: (() -> Unit)? = null
         private const val CHANNEL = "couzee_share"
         private const val ID = 7
     }

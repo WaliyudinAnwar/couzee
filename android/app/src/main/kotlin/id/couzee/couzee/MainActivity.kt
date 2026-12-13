@@ -37,9 +37,26 @@ class MainActivity : FlutterActivity() {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "startCaptureService" -> {
-                        val i = Intent(this, CaptureService::class.java)
-                        ContextCompat.startForegroundService(this, i)
-                        result.success(null)
+                        // Tunggu sampai layanan benar-benar aktif (maks 3 detik).
+                        val handler = android.os.Handler(mainLooper)
+                        var done = false
+                        val finish = {
+                            if (!done) {
+                                done = true
+                                result.success(null)
+                            }
+                        }
+                        CaptureService.onStarted = { handler.post { finish() } }
+                        handler.postDelayed({ finish() }, 3000)
+                        try {
+                            ContextCompat.startForegroundService(this, Intent(this, CaptureService::class.java))
+                        } catch (e: Exception) {
+                            CaptureService.onStarted = null
+                            if (!done) {
+                                done = true
+                                result.error("service", e.message, null)
+                            }
+                        }
                     }
                     "stopCaptureService" -> {
                         stopService(Intent(this, CaptureService::class.java))
