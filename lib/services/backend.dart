@@ -70,8 +70,12 @@ class Backend {
     return PairView(
       cousin: Profile.fromMap(
         Map<String, dynamic>.from(d['profiles']?[other.name] ?? {}),
-        other == Role.anak ? 'Sepupu' : 'Sepupu',
+        'Sepupu',
       ),
+      // Data lama tanpa jenis perangkat: dulu kursi "anak" selalu iPhone.
+      cousinIsIphone: (d['profiles']?[other.name]?['device'] as String?) == null
+          ? other == Role.anak
+          : d['profiles'][other.name]['device'] == 'ios',
       cousinOnline: p['online'] == true && fresh,
       paired: (d['uids'] as Map?)?.length == 2,
     );
@@ -122,9 +126,17 @@ class Backend {
 }
 
 class PairView {
-  const PairView({required this.cousin, required this.cousinOnline, required this.paired});
+  const PairView({
+    required this.cousin,
+    required this.cousinOnline,
+    required this.paired,
+    required this.cousinIsIphone,
+  });
 
   final Profile cousin;
+
+  /// iPhone hanya bisa ditelepon saat Couzee-nya terbuka.
+  final bool cousinIsIphone;
   final bool cousinOnline;
   final bool paired;
 }

@@ -116,7 +116,7 @@ class SampleHandler: RPBroadcastSampleHandler {
     private var sender: SocketSender?
     private let context = CIContext(options: [.cacheIntermediates: false])
     private var lastSent: CFTimeInterval = 0
-    private let minInterval: CFTimeInterval = 1.0 / 15.0 // 15 fps
+    private let minInterval: CFTimeInterval = 1.0 / 24.0 // 24 fps
     private let maxWidth: CGFloat = 960
 
     override func broadcastStarted(withSetupInfo setupInfo: [String: NSObject]?) {
