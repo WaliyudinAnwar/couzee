@@ -72,6 +72,11 @@ class CallService extends ChangeNotifier {
         notifyListeners();
       }
     });
+    if (Platform.isAndroid) {
+      try {
+        androidSdk = await _native.invokeMethod<int>('androidSdk');
+      } catch (_) {}
+    }
     await localFace.initialize();
     await remoteFace.initialize();
     await remoteScreen.initialize();
@@ -197,8 +202,15 @@ class CallService extends ChangeNotifier {
   /// Alasan singkat jika berbagi layar gagal, untuk ditampilkan ke anak/orang tua.
   String? shareError;
 
+  /// true jika anak menutup jendela izin, jadi panduan bisa ditampilkan lagi.
+  bool shareDenied = false;
+
+  /// Versi Android perangkat ini (null di iPhone atau jika tidak terbaca).
+  int? androidSdk;
+
   Future<bool> startSharing() async {
     shareError = null;
+    shareDenied = false;
     if (_pc == null || _screenT == null) {
       shareError = 'panggilan belum tersambung';
       return false;
@@ -206,8 +218,11 @@ class CallService extends ChangeNotifier {
     try {
       if (Platform.isAndroid) {
         // Urutan wajib Android 14: izin dulu, lalu layanan latar, lalu rekam.
-        final allowed = await Helper.requestCapturePermission();
+        // fullScreenOnly: Android 14+ langsung memakai seluruh layar, jadi
+        // anak tidak perlu memilih antara satu aplikasi dan seluruh layar.
+        final allowed = await Helper.requestCapturePermission(fullScreenOnly: true);
         if (!allowed) {
+          shareDenied = true;
           shareError = 'izin rekam layar tidak diberikan';
           return false;
         }

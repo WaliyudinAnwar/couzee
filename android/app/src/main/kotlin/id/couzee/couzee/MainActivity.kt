@@ -36,6 +36,9 @@ class MainActivity : FlutterActivity() {
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couzee/native").also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    // Dipakai panduan berbagi layar: tulisan tombol izin berbeda
+                    // antara Android 13 dan Android 14 ke atas.
+                    "androidSdk" -> result.success(Build.VERSION.SDK_INT)
                     "startCaptureService" -> {
                         // Tunggu sampai layanan benar-benar aktif (maks 3 detik).
                         val handler = android.os.Handler(mainLooper)

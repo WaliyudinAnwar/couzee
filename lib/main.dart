@@ -64,6 +64,9 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
   Timer? _heartbeat;
   _Overlay _overlay = _Overlay.none;
 
+  /// Panduan berbagi layar dibuka lagi karena izinnya tadi belum diberikan.
+  bool _shareRetry = false;
+
   AppState get app => widget.app;
 
   @override
@@ -186,11 +189,22 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
         );
       case _Overlay.shareGuide:
         return ShareGuideScreen(
+          androidSdk: _call?.androidSdk,
+          retry: _shareRetry,
           onCancel: () => setState(() => _overlay = _Overlay.none),
           onContinue: () async {
             setState(() => _overlay = _Overlay.none);
             final messenger = ScaffoldMessenger.of(context);
             final ok = await _call!.startSharing();
+            if (!mounted) return;
+            if (!ok && _call?.shareDenied == true && _call?.phase == CallPhase.active) {
+              // Izin tertutup atau tersentuh Batal: tunjukkan lagi caranya.
+              setState(() {
+                _shareRetry = true;
+                _overlay = _Overlay.shareGuide;
+              });
+              return;
+            }
             if (!ok) {
               final why = _call?.shareError;
               messenger.showSnackBar(
@@ -260,7 +274,10 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
           call: call,
           me: app.me,
           cousin: cousin,
-          onShare: () => setState(() => _overlay = _Overlay.shareGuide),
+          onShare: () => setState(() {
+            _shareRetry = false;
+            _overlay = _Overlay.shareGuide;
+          }),
         );
       case CallPhase.ended:
         WidgetsBinding.instance.addPostFrameCallback((_) => call.resetToIdle());
