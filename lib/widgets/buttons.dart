@@ -68,18 +68,22 @@ class BigButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(32),
             onTap: onPressed,
             child: Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(icon, color: Colors.white, size: fontSize + 8),
-                    const SizedBox(width: 14),
+              // Mengecil jika huruf tablet diatur besar.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (icon != null) ...[
+                      Icon(icon, color: Colors.white, size: fontSize + 8),
+                      const SizedBox(width: 14),
+                    ],
+                    Text(
+                      label,
+                      style: czTitle.copyWith(color: Colors.white, fontSize: fontSize),
+                    ),
                   ],
-                  Text(
-                    label,
-                    style: czTitle.copyWith(color: Colors.white, fontSize: fontSize),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

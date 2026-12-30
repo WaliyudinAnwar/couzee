@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -10,6 +11,7 @@ import '../services/call_service.dart';
 import '../theme.dart';
 import '../widgets/avatar.dart';
 import '../widgets/buttons.dart';
+import 'share_screens.dart';
 
 /// Layar panggilan aktif. Tiga keadaan:
 /// 1. belum ada yang berbagi: dua video wajah besar;
@@ -116,6 +118,36 @@ class _CallScreenState extends State<CallScreen> {
     );
   }
 
+  /// Layar panggilan: "Bagikan game" jadi tombol utama yang bertulisan. Di
+  /// layar sempit (ponsel tegak) dipakai tiga tombol bulat.
+  Widget _callControls() => LayoutBuilder(
+    builder: (context, c) {
+      if (call.iAmSharing || c.maxWidth < 560) return _controls(size: 72);
+      final a = _actions(76, false);
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 300,
+            child: BigButton(
+              label: 'Bagikan game',
+              icon: Icons.screen_share_rounded,
+              color: CzColors.primary,
+              shadow: CzColors.primaryDark,
+              onPressed: widget.onShare,
+              height: 76,
+              fontSize: 26,
+            ),
+          ),
+          const SizedBox(width: 20),
+          a[1],
+          const SizedBox(width: 20),
+          a[2],
+        ],
+      );
+    },
+  );
+
   /// Tombol untuk kolom sempit: dua di atas, tombol tutup di bawah.
   Widget _compactControls({double size = 52}) {
     final a = _actions(size, false);
@@ -204,8 +236,40 @@ class _CallScreenState extends State<CallScreen> {
     ),
   );
 
+  /// Layar satu tujuan selama berbagi game dari perangkat ini (Android).
+  Widget? _shareScreen() {
+    if (call.inPip || Platform.isIOS) return null;
+    switch (call.shareStep) {
+      case ShareStep.asking:
+        return SharePermissionScreen(androidSdk: call.androidSdk);
+      case ShareStep.starting when !call.iAmSharing:
+        return SharePermissionScreen(androidSdk: call.androidSdk, starting: true);
+      case ShareStep.denied when !call.cousinSharing:
+        return ShareRetryScreen(onRetry: widget.onShare, onBack: call.cancelShareRetry);
+      default:
+        break;
+    }
+    if (!call.iAmSharing) return null;
+    if (!call.wentToGame) {
+      return OpenGameScreen(
+        cousinName: widget.cousin.name,
+        robloxInstalled: call.robloxInstalled,
+        onOpen: call.openGame,
+      );
+    }
+    return StopSharingScreen(
+      cousinName: widget.cousin.name,
+      cousinAvatar: widget.cousin.avatarId,
+      cousinPhoto: widget.cousin.photo,
+      onStop: call.stopSharing,
+      onBackToGame: call.openGame,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final share = _shareScreen();
+    if (share != null) return share;
     final Widget body;
     if (call.inPip) {
       // Jendela kecil di atas game (Android): dua gelembung wajah, tanpa
@@ -449,7 +513,7 @@ class _CallScreenState extends State<CallScreen> {
                     }),
             ),
             const SizedBox(height: 16),
-            _controls(size: 72),
+            _callControls(),
           ],
         ),
       ),

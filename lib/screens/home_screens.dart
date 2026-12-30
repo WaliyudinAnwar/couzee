@@ -272,243 +272,85 @@ class MessageScreen extends StatelessWidget {
   }
 }
 
-/// Tulisan yang tampil di jendela izin rekam layar milik Android. Panduannya
-/// selalu berbahasa Indonesia, tetapi tulisan tombol di jendela itu mengikuti
-/// bahasa dan versi Android, jadi contohnya disamakan supaya anak mengenalinya.
-({String start, String cancel, String entire, String title}) captureDialogTexts({
-  required int? sdk,
-  required String languageCode,
-}) {
-  final old = sdk != null && sdk < 34; // Android 13 ke bawah
-  return languageCode == 'en'
-      ? (
-          start: old ? 'Start now' : 'Start',
-          cancel: 'Cancel',
-          entire: 'Entire screen',
-          title: 'Start recording or casting with Couzee?',
-        )
-      : (
-          start: old ? 'Mulai sekarang' : 'Mulai',
-          cancel: 'Batal',
-          entire: 'Seluruh layar',
-          title: 'Mulai merekam atau mentransmisikan dengan Couzee?',
-        );
-}
-
-/// Panduan sebelum jendela izin sistem muncul, dengan contoh gambar tombol
-/// yang harus disentuh.
+/// Panduan sebelum lembar izin sistem muncul.
 class ShareGuideScreen extends StatelessWidget {
-  const ShareGuideScreen({
-    super.key,
-    required this.onContinue,
-    required this.onCancel,
-    this.androidSdk,
-    this.retry = false,
-  });
+  const ShareGuideScreen({super.key, required this.onContinue, required this.onCancel});
 
   final VoidCallback onContinue;
   final VoidCallback onCancel;
-  final int? androidSdk;
-
-  /// true jika izinnya baru saja ditutup tanpa menekan tombol mulai.
-  final bool retry;
-
-  Widget _step(int n, String t) => Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: Row(
-      children: [
-        CircleAvatar(
-          radius: 20,
-          backgroundColor: CzColors.primary,
-          child: Text('$n', style: czTitle.copyWith(color: Colors.white, fontSize: 20)),
-        ),
-        const SizedBox(width: 14),
-        Expanded(child: Text(t, style: czBody.copyWith(fontSize: 18))),
-      ],
-    ),
-  );
-
-  Widget _target(String text) => Container(
-    height: 56,
-    alignment: Alignment.center,
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    decoration: BoxDecoration(
-      color: CzColors.lilacLight,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: CzColors.primary, width: 4),
-    ),
-    child: Text(text, style: czBody.copyWith(fontSize: 18, color: CzColors.primaryDark)),
-  );
-
-  Widget _exampleCard(List<Widget> children) => Container(
-    padding: const EdgeInsets.all(20),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(28),
-      border: Border.all(color: CzColors.lilacMid, width: 2),
-    ),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ...children,
-        const SizedBox(height: 10),
-        Text(
-          'Contoh. Tampilan asli bisa sedikit berbeda.',
-          textAlign: TextAlign.center,
-          style: czBody.copyWith(fontSize: 13, color: CzColors.muted),
-        ),
-      ],
-    ),
-  );
 
   @override
   Widget build(BuildContext context) {
-    final texts = captureDialogTexts(
-      sdk: androidSdk,
-      languageCode: View.of(context).platformDispatcher.locale.languageCode,
-    );
-    // Pilihan satu aplikasi/seluruh layar baru ada sejak Android 14.
-    final hasChoice = androidSdk == null || androidSdk! >= 34;
-
-    final Widget example;
-    final List<Widget> steps;
-    if (Platform.isIOS) {
-      example = _exampleCard([_target('Mulai Siaran')]);
-      steps = [
-        _step(1, 'Sentuh Mulai Siaran'),
-        _step(2, 'Tunggu 3, 2, 1'),
-        _step(3, 'Buka game kamu'),
-      ];
-    } else {
-      example = _exampleCard([
-        Text(texts.title, style: czBody.copyWith(fontSize: 16)),
-        const SizedBox(height: 14),
-        if (hasChoice) ...[
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            decoration: BoxDecoration(
-              color: CzColors.ground,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.check_circle_rounded, color: CzColors.green),
-                const SizedBox(width: 10),
-                Expanded(child: Text(texts.entire, style: czBody.copyWith(fontSize: 16))),
-              ],
-            ),
+    final button = Platform.isIOS ? 'Mulai Siaran' : 'Mulai sekarang';
+    Widget step(int n, String t) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 20,
+            backgroundColor: CzColors.primary,
+            child: Text('$n', style: czTitle.copyWith(color: Colors.white, fontSize: 20)),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(width: 14),
+          Expanded(child: Text(t, style: czBody.copyWith(fontSize: 18))),
         ],
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                texts.cancel,
-                textAlign: TextAlign.center,
-                style: czBody.copyWith(fontSize: 16, color: CzColors.muted),
-              ),
-            ),
-            // Anak mungkin langsung menyentuh contohnya: anggap sebagai lanjut.
-            Expanded(
-              flex: 2,
-              child: GestureDetector(onTap: onContinue, child: _target(texts.start)),
-            ),
-          ],
-        ),
-        const Row(
-          children: [
-            Spacer(),
-            Expanded(
-              flex: 2,
-              child: Icon(Icons.touch_app_rounded, size: 44, color: CzColors.primary),
-            ),
-          ],
-        ),
-      ]);
-      steps = [
-        _step(1, 'Sentuh Oke, lanjut'),
-        _step(2, 'Sentuh ${texts.start}'),
-        _step(3, 'Buka game kamu'),
-        if (hasChoice)
-          Text(
-            'Kalau ditanya, pilih ${texts.entire}.',
-            style: czBody.copyWith(fontSize: 15, color: CzColors.muted),
-          ),
-      ];
-    }
-
-    final heading = [
-      Text(
-        retry ? 'Belum jadi. Coba lagi, yuk!' : 'Ayo bagikan game!',
-        textAlign: TextAlign.center,
-        style: czTitle.copyWith(fontSize: 30),
       ),
-      const SizedBox(height: 6),
-      Text(
-        retry ? 'Nanti sentuh tombol ${texts.start}, ya' : 'Sebentar lagi muncul layar izin',
-        textAlign: TextAlign.center,
-        style: czBody.copyWith(fontSize: 17, color: CzColors.muted),
-      ),
-      const SizedBox(height: 20),
-    ];
-    final buttons = [
-      const SizedBox(height: 16),
-      BigButton.primary(label: 'Oke, lanjut', onPressed: onContinue),
-      const SizedBox(height: 6),
-      TextButton(
-        onPressed: onCancel,
-        style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-        child: Text('Tidak jadi', style: czBody.copyWith(fontSize: 17, color: CzColors.muted)),
-      ),
-    ];
-
+    );
     return Scaffold(
       body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, c) {
-            // Tablet mendatar: dua kolom, supaya tombolnya langsung terlihat
-            // tanpa menggulir.
-            final wide = c.maxWidth >= 720 && c.maxWidth > c.maxHeight;
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: wide ? 860 : 420),
-                  child: wide
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            ...heading,
-                            Row(
-                              children: [
-                                Expanded(child: example),
-                                const SizedBox(width: 32),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                                    children: [...steps, ...buttons],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        )
-                      : Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            ...heading,
-                            example,
-                            const SizedBox(height: 20),
-                            ...steps,
-                            ...buttons,
-                          ],
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Ayo bagikan game!', textAlign: TextAlign.center, style: czTitle.copyWith(fontSize: 30)),
+                  const SizedBox(height: 6),
+                  Text('Sebentar lagi muncul layar izin',
+                      textAlign: TextAlign.center, style: czBody.copyWith(fontSize: 17, color: CzColors.muted)),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(color: CzColors.lilacMid, width: 2),
+                    ),
+                    child: Column(
+                      children: [
+                        Container(
+                          height: 56,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: CzColors.lilacLight,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: CzColors.primary, width: 4),
+                          ),
+                          child: Text(button, style: czBody.copyWith(fontSize: 18, color: CzColors.primaryDark)),
                         ),
-                ),
+                        const SizedBox(height: 10),
+                        Text('Contoh. Tampilan asli bisa sedikit berbeda.',
+                            style: czBody.copyWith(fontSize: 13, color: CzColors.muted)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  step(1, 'Sentuh $button'),
+                  step(2, Platform.isIOS ? 'Tunggu 3, 2, 1' : 'Pilih layar penuh jika ditanya'),
+                  step(3, 'Buka game kamu'),
+                  const SizedBox(height: 16),
+                  BigButton.primary(label: 'Oke, lanjut', onPressed: onContinue),
+                  TextButton(
+                    onPressed: onCancel,
+                    style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                    child: Text('Tidak jadi', style: czBody.copyWith(fontSize: 17, color: CzColors.muted)),
+                  ),
+                ],
               ),
-            );
-          },
+            ),
+          ),
         ),
       ),
     );

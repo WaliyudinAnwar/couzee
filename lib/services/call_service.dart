@@ -13,6 +13,10 @@ import 'tones.dart';
 
 enum CallPhase { idle, calling, ringing, active, ended, notReady, declined }
 
+/// Tahap meminta izin berbagi layar di Android, untuk memilih layar yang
+/// tampil: menunggu izin, menyiapkan siaran, atau izin tadi ditutup.
+enum ShareStep { none, asking, starting, denied }
+
 /// Satu panggilan peer-to-peer antara dua perangkat.
 ///
 /// Tiga jalur media dibuat sejak awal (mid 0 suara, mid 1 wajah, mid 2 layar
@@ -69,6 +73,7 @@ class CallService extends ChangeNotifier {
     _native.setMethodCallHandler((c) async {
       if (c.method == 'pipChanged') {
         inPip = c.arguments == true;
+        if (inPip) markLeftForGame();
         notifyListeners();
       }
     });
@@ -95,6 +100,7 @@ class CallService extends ChangeNotifier {
 
   void _set(CallPhase p) {
     phase = p;
+    if (p != CallPhase.active) shareStep = ShareStep.none;
     notifyListeners();
   }
 
@@ -202,15 +208,21 @@ class CallService extends ChangeNotifier {
   /// Alasan singkat jika berbagi layar gagal, untuk ditampilkan ke anak/orang tua.
   String? shareError;
 
-  /// true jika anak menutup jendela izin, jadi panduan bisa ditampilkan lagi.
-  bool shareDenied = false;
+  ShareStep shareStep = ShareStep.none;
+
+  /// true setelah anak meninggalkan Couzee selama berbagi. Saat kembali, yang
+  /// ditawarkan adalah berhenti berbagi, bukan membuka game lagi.
+  bool wentToGame = false;
+
+  /// Roblox terpasang di perangkat ini (hanya diperiksa di Android).
+  bool robloxInstalled = false;
 
   /// Versi Android perangkat ini (null di iPhone atau jika tidak terbaca).
   int? androidSdk;
 
   Future<bool> startSharing() async {
     shareError = null;
-    shareDenied = false;
+    wentToGame = false;
     if (_pc == null || _screenT == null) {
       shareError = 'panggilan belum tersambung';
       return false;
@@ -220,12 +232,23 @@ class CallService extends ChangeNotifier {
         // Urutan wajib Android 14: izin dulu, lalu layanan latar, lalu rekam.
         // fullScreenOnly: Android 14+ langsung memakai seluruh layar, jadi
         // anak tidak perlu memilih antara satu aplikasi dan seluruh layar.
+        _setShareStep(ShareStep.asking);
         final allowed = await Helper.requestCapturePermission(fullScreenOnly: true);
+        if (phase != CallPhase.active || _pc == null) {
+          // Panggilan selesai selagi jendela izin terbuka.
+          _setShareStep(ShareStep.none);
+          shareError = 'panggilan sudah selesai';
+          return false;
+        }
         if (!allowed) {
-          shareDenied = true;
+          _setShareStep(ShareStep.denied);
           shareError = 'izin rekam layar tidak diberikan';
           return false;
         }
+        _setShareStep(ShareStep.starting);
+        try {
+          robloxInstalled = await _native.invokeMethod<bool>('robloxInstalled') ?? false;
+        } catch (_) {}
         await _native.invokeMethod('startCaptureService');
       }
       final constraints = <String, dynamic>{
@@ -256,13 +279,39 @@ class CallService extends ChangeNotifier {
         await _native.invokeMethod('setPipWhileSharing', true);
       }
       await backend.callDoc.update({'sharer': me.name});
+      _setShareStep(ShareStep.none);
       return true;
     } catch (e) {
       debugPrint('startSharing gagal: $e');
       final text = e.toString();
       shareError = text.length > 120 ? text.substring(0, 120) : text;
       await _stopScreenTracks();
+      _setShareStep(ShareStep.none);
       return false;
+    }
+  }
+
+  void _setShareStep(ShareStep s) {
+    shareStep = s;
+    notifyListeners();
+  }
+
+  /// Menutup layar "coba lagi" dan kembali ke panggilan.
+  void cancelShareRetry() => _setShareStep(ShareStep.none);
+
+  void markLeftForGame() {
+    if (!iAmSharing || wentToGame) return;
+    wentToGame = true;
+    notifyListeners();
+  }
+
+  /// Membuka Roblox, atau layar utama tablet jika Roblox tidak terpasang.
+  /// Wajah mengecil menjadi gelembung di atas game.
+  Future<void> openGame() async {
+    try {
+      await _native.invokeMethod('openGame');
+    } catch (e) {
+      debugPrint('openGame gagal: $e');
     }
   }
 

@@ -64,9 +64,6 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
   Timer? _heartbeat;
   _Overlay _overlay = _Overlay.none;
 
-  /// Panduan berbagi layar dibuka lagi karena izinnya tadi belum diberikan.
-  bool _shareRetry = false;
-
   AppState get app => widget.app;
 
   @override
@@ -126,6 +123,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
       unawaited(Ring.cancel().catchError((_) {}));
       unawaited(Tones.incoming());
     }
+    if (state == AppLifecycleState.paused) _call?.markLeftForGame();
     // Saat berbagi layar, aplikasi ada di belakang game tapi tetap "online".
     if (_call?.phase == CallPhase.active) return;
     _goOnline(state == AppLifecycleState.resumed);
@@ -166,6 +164,22 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     if (await parentGate(context)) setState(() => _overlay = _Overlay.parent);
   }
 
+  Future<void> _startSharing() async {
+    final call = _call!;
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await call.startSharing();
+    // Izin yang ditutup sudah punya layar "coba lagi" sendiri.
+    if (ok || call.shareStep == ShareStep.denied || call.phase != CallPhase.active) return;
+    final why = call.shareError;
+    messenger.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 8),
+        content: Text('Belum bisa berbagi game. Coba lagi, ya!'
+            '${why == null ? '' : '\n($why)'}'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     switch (_overlay) {
@@ -189,32 +203,10 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
         );
       case _Overlay.shareGuide:
         return ShareGuideScreen(
-          androidSdk: _call?.androidSdk,
-          retry: _shareRetry,
           onCancel: () => setState(() => _overlay = _Overlay.none),
-          onContinue: () async {
+          onContinue: () {
             setState(() => _overlay = _Overlay.none);
-            final messenger = ScaffoldMessenger.of(context);
-            final ok = await _call!.startSharing();
-            if (!mounted) return;
-            if (!ok && _call?.shareDenied == true && _call?.phase == CallPhase.active) {
-              // Izin tertutup atau tersentuh Batal: tunjukkan lagi caranya.
-              setState(() {
-                _shareRetry = true;
-                _overlay = _Overlay.shareGuide;
-              });
-              return;
-            }
-            if (!ok) {
-              final why = _call?.shareError;
-              messenger.showSnackBar(
-                SnackBar(
-                  duration: const Duration(seconds: 8),
-                  content: Text('Belum bisa berbagi game. Coba lagi, ya!'
-                      '${why == null ? '' : '\n($why)'}'),
-                ),
-              );
-            }
+            _startSharing();
           },
         );
       case _Overlay.none:
@@ -274,10 +266,11 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
           call: call,
           me: app.me,
           cousin: cousin,
-          onShare: () => setState(() {
-            _shareRetry = false;
-            _overlay = _Overlay.shareGuide;
-          }),
+          // Android: jendela izin langsung muncul, petunjuknya ada di
+          // belakangnya (lihat share_screens.dart).
+          onShare: Platform.isIOS
+              ? () => setState(() => _overlay = _Overlay.shareGuide)
+              : _startSharing,
         );
       case CallPhase.ended:
         WidgetsBinding.instance.addPostFrameCallback((_) => call.resetToIdle());
