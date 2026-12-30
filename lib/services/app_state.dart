@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'update_service.dart';
+
 /// Dua "kursi" dalam satu pasangan. Hanya penanda teknis: kedua kursi
 /// setara (sama-sama bisa menelepon dan berbagi layar), dan perangkat apa
 /// pun boleh memakai kursi mana pun.
@@ -18,7 +20,7 @@ Role? roleFromName(String? n) =>
 Role otherRole(Role r) => r == Role.anak ? Role.sepupu : Role.anak;
 
 class Profile {
-  const Profile({required this.name, required this.avatarId, this.photo, this.device});
+  const Profile({required this.name, required this.avatarId, this.photo, this.device, this.build});
 
   final String name;
   final String avatarId;
@@ -29,11 +31,15 @@ class Profile {
   /// 'ios' atau 'android' (null untuk data lama).
   final String? device;
 
+  /// Nomor build aplikasi (null untuk versi sebelum fitur ini).
+  final int? build;
+
   Map<String, Object?> toMap() => {
     'name': name,
     'avatar': avatarId,
     'photo': photo,
     'device': device ?? myDevice,
+    if ((build ?? 0) > 0) 'build': build,
   };
 
   static Profile fromMap(Map<String, dynamic>? m, String fallbackName) =>
@@ -44,6 +50,7 @@ class Profile {
         avatarId: (m?['avatar'] as String?) ?? 'bear',
         photo: m?['photo'] as String?,
         device: m?['device'] as String?,
+        build: (m?['build'] as num?)?.toInt(),
       );
 }
 
@@ -65,6 +72,7 @@ class AppState extends ChangeNotifier {
     avatarId: _prefs.getString('myAvatar') ?? (role == Role.sepupu ? 'cat' : 'bear'),
     photo: _prefs.getString('myPhoto'),
     device: myDevice,
+    build: myBuild,
   );
 
   Future<void> setUp({required Role role, required String pairCode}) async {

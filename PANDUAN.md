@@ -134,6 +134,13 @@ Repo publik membuat menit build GitHub Actions gratis tanpa batas.
    - **Mulai otomatis → Aktif**
    - **Izin lainnya → Tampilkan di layar kunci** dan **Tampilkan jendela pop-up** → Izinkan.
 
+### Memperbarui tablet
+
+Saat ada build baru, beranda Couzee di tablet menampilkan pesan "Ada Couzee versi baru".
+Ketuk pesan itu (atau tahan logo) → jawab soal orang tua → **Unduh build ...** → buka
+`Couzee.apk` → **Perbarui**. Panggilan tetap bisa dipakai walau belum diperbarui.
+Menu orang tua juga menampilkan nomor build kedua perangkat.
+
 ## 8. Pasang di iPhone (anak) dengan SideStore
 
 Sekali saja di laptop:

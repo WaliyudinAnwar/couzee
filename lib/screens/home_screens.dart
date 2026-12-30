@@ -4,21 +4,25 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/app_state.dart';
 import '../services/backend.dart';
+import '../services/update_service.dart';
 import '../theme.dart';
 import '../widgets/avatar.dart';
 import '../widgets/buttons.dart';
+import '../widgets/update_widgets.dart';
 
 /// Beranda: foto sepupu, status siap main, satu tombol besar Telepon.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({
     super.key,
     required this.app,
+    required this.updates,
     required this.pair,
     required this.onCall,
     required this.onParent,
   });
 
   final AppState app;
+  final UpdateService updates;
   final PairView? pair;
   final VoidCallback onCall;
   final VoidCallback onParent;
@@ -60,6 +64,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              UpdateBanner(updates: updates, onTap: onParent),
               Expanded(
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
