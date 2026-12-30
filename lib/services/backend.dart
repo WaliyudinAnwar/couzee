@@ -24,6 +24,14 @@ class Backend {
   DocumentReference<Map<String, dynamic>> get callDoc =>
       pairDoc.collection('calls').doc('current');
 
+  /// Mengubah status panggilan [id], hanya jika dokumennya masih panggilan
+  /// itu. Gagal (tidak diantrekan) saat jaringan mati, jadi perangkat yang
+  /// baru tersambung lagi tidak menutup panggilan yang lebih baru.
+  Future<void> setCallState(String id, String state) => _db.runTransaction((t) async {
+    final snap = await t.get(callDoc);
+    if (snap.data()?['id'] == id) t.update(callDoc, {'state': state});
+  }, timeout: const Duration(seconds: 10));
+
   static Future<void> signIn() async {
     final auth = FirebaseAuth.instance;
     if (auth.currentUser == null) await auth.signInAnonymously();

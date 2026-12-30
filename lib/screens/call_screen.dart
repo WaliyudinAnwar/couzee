@@ -266,6 +266,29 @@ class _CallScreenState extends State<CallScreen> {
     ),
   );
 
+  /// Tanda saat Wi-Fi putus sebentar dan panggilan sedang disambung lagi.
+  Widget _reconnectPill({bool small = false}) => Container(
+    padding: EdgeInsets.symmetric(horizontal: small ? 8 : 20, vertical: small ? 6 : 12),
+    decoration: BoxDecoration(
+      color: CzColors.primary,
+      borderRadius: BorderRadius.circular(999),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(
+          dimension: small ? 14 : 22,
+          child: const CircularProgressIndicator(strokeWidth: 3, color: Colors.white),
+        ),
+        if (!small) ...[
+          const SizedBox(width: 12),
+          Text('Menyambung lagi, tunggu ya...',
+              style: czBody.copyWith(color: Colors.white, fontSize: 18)),
+        ],
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final Widget body;
@@ -295,7 +318,25 @@ class _CallScreenState extends State<CallScreen> {
     } else {
       body = _facesOnly();
     }
-    return Scaffold(backgroundColor: CzColors.ink, body: body);
+    return Scaffold(
+      backgroundColor: CzColors.ink,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          body,
+          if (call.reconnecting)
+            // Tidak menutupi tombol: sentuhan diteruskan ke bawahnya.
+            IgnorePointer(
+              child: SafeArea(
+                child: Align(
+                  alignment: call.inPip ? Alignment.topCenter : const Alignment(0, -.6),
+                  child: _reconnectPill(small: call.inPip),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   /// Layar penonton: game di kiri, kolom wajah + tombol di kanan.
