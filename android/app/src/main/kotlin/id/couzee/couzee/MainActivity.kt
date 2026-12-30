@@ -36,6 +36,14 @@ class MainActivity : FlutterActivity() {
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "couzee/native").also {
             it.setMethodCallHandler { call, result ->
                 when (call.method) {
+                    "robloxInstalled" -> result.success(robloxIntent() != null)
+                    "openGame" -> {
+                        openGame()
+                        result.success(null)
+                    }
+                    // Dipakai petunjuk berbagi layar: tulisan tombol izin berbeda
+                    // antara Android 13 dan Android 14 ke atas.
+                    "androidSdk" -> result.success(Build.VERSION.SDK_INT)
                     "startCaptureService" -> {
                         // Tunggu sampai layanan benar-benar aktif (maks 3 detik).
                         val handler = android.os.Handler(mainLooper)
@@ -76,6 +84,25 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+    }
+
+    private fun robloxIntent(): Intent? = packageManager.getLaunchIntentForPackage("com.roblox.client")
+
+    /**
+     * Mengecilkan Couzee menjadi gelembung wajah, lalu membuka Roblox. Jika
+     * Roblox tidak terpasang, anak dibawa ke layar utama untuk memilih game.
+     */
+    private fun openGame() {
+        if (pipWhileSharing && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // Bisa ditolak jika jendela kecil dimatikan di pengaturan tablet.
+            try {
+                pipParams()?.let { enterPictureInPictureMode(it) }
+            } catch (_: Exception) {
+            }
+        }
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(robloxIntent() ?: home)
     }
 
     private fun pipParams(): PictureInPictureParams? {

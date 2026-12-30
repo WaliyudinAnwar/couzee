@@ -95,7 +95,9 @@ jobs:
 
   release:
     needs: [android, ios]
-    if: github.event_name != 'pull_request'
+    # Rilis Android tetap dibuat walau build iPhone gagal: komputer macOS
+    # gratis GitHub kadang penuh sehingga build iPhone batal sendiri.
+    if: always() && github.event_name != 'pull_request' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -107,7 +109,7 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Couzee build ${{ github.run_number }}
           body: |
-            Couzee.apk untuk tablet Android, Couzee.ipa untuk iPhone (pasang lewat SideStore).
+            Couzee.apk untuk tablet Android, Couzee.ipa untuk iPhone (pasang lewat SideStore; bisa tidak ada jika build iPhone gagal).
           files: |
             out/Couzee.apk
             out/Couzee.ipa

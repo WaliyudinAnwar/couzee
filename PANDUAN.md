@@ -174,6 +174,9 @@ SideStore → **Refresh All** seminggu sekali.
   iPhone hanya bisa ditelepon saat Couzee terbuka (batasan Apple ID gratis).
 - **Bagikan**: tampilkan layar game. Di iPhone, pilih **Couzee** di jendela
   rekam layar lalu **Mulai Siaran**, kemudian buka game.
+  Di tablet, sentuh **Mulai** di jendela izin, lalu **Buka Roblox**. Seluruh
+  layar otomatis dibagikan. Untuk selesai, sentuh gelembung wajah untuk kembali
+  ke Couzee, lalu **Berhenti berbagi**.
 - **Sembunyi**: kecilkan wajah agar game terlihat penuh.
 - **Tutup**: tombol merah untuk mengakhiri.
 
