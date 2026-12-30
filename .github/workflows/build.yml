@@ -50,6 +50,8 @@ jobs:
         run: |
           flutter build apk --release --target-platform android-arm64,android-arm \
             --build-number=${{ github.run_number }} \
+            --dart-define=COUZEE_BUILD=${{ github.run_number }} \
+            --dart-define=COUZEE_REPO=${{ github.repository }} \
             --dart-define-from-file="$RUNNER_TEMP/defines.json"
           mkdir -p out && cp build/app/outputs/flutter-apk/app-release.apk out/Couzee.apk
       - uses: actions/upload-artifact@v4
@@ -75,6 +77,8 @@ jobs:
         run: |
           flutter build ios --release --no-codesign \
             --build-number=${{ github.run_number }} \
+            --dart-define=COUZEE_BUILD=${{ github.run_number }} \
+            --dart-define=COUZEE_REPO=${{ github.repository }} \
             --dart-define-from-file="$RUNNER_TEMP/defines.json"
       - name: Tanda tangan sementara + buat IPA
         # SideStore akan menandatangani ulang dengan Apple ID gratis.

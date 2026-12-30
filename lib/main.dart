@@ -14,7 +14,9 @@ import 'services/backend.dart';
 import 'services/call_service.dart';
 import 'services/ring.dart';
 import 'services/tones.dart';
+import 'services/update_service.dart';
 import 'theme.dart';
+import 'widgets/update_widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,6 +65,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
   StreamSubscription? _pairSub;
   Timer? _heartbeat;
   _Overlay _overlay = _Overlay.none;
+  final _updates = UpdateService();
 
   AppState get app => widget.app;
 
@@ -70,6 +73,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_updates.check());
     if (app.isSetUp) {
       _start();
     } else {
@@ -125,6 +129,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
     }
     // Saat berbagi layar, aplikasi ada di belakang game tapi tetap "online".
     if (_call?.phase == CallPhase.active) return;
+    if (state == AppLifecycleState.resumed) unawaited(_updates.check());
     _goOnline(state == AppLifecycleState.resumed);
   }
 
@@ -180,6 +185,8 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
       case _Overlay.parent:
         return _ParentScreen(
           app: app,
+          updates: _updates,
+          pair: _pair,
           onBack: () => setState(() => _overlay = _Overlay.none),
           onSetup: () => setState(() => _overlay = _Overlay.setup),
           onAvatar: () => setState(() => _overlay = _Overlay.avatar),
@@ -268,6 +275,7 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
       case CallPhase.idle:
         return HomeScreen(
           app: app,
+          updates: _updates,
           pair: _pair,
           onCall: () => call.call(
             cousinOnline: _pair?.cousinOnline ?? false,
@@ -282,12 +290,16 @@ class _RootState extends State<Root> with WidgetsBindingObserver {
 class _ParentScreen extends StatelessWidget {
   const _ParentScreen({
     required this.app,
+    required this.updates,
+    required this.pair,
     required this.onBack,
     required this.onSetup,
     required this.onAvatar,
   });
 
   final AppState app;
+  final UpdateService updates;
+  final PairView? pair;
   final VoidCallback onBack;
   final VoidCallback onSetup;
   final VoidCallback onAvatar;
@@ -323,6 +335,16 @@ class _ParentScreen extends StatelessWidget {
             const SizedBox(height: 6),
             Text(app.me.name, style: czBody.copyWith(fontSize: 18)),
             TextButton(onPressed: onAvatar, child: const Text('Ganti avatar atau foto')),
+          ]),
+          card([
+            Text('VERSI APLIKASI', style: label),
+            const SizedBox(height: 6),
+            UpdateInfo(
+              updates: updates,
+              cousinName: pair?.cousin.name ?? 'sepupu',
+              cousinPaired: pair?.paired ?? false,
+              cousinBuild: pair?.cousin.build,
+            ),
           ]),
           card([
             Text('CATATAN', style: label),

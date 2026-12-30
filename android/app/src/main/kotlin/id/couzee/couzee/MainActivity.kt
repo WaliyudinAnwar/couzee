@@ -3,6 +3,7 @@ package id.couzee.couzee
 import android.app.PictureInPictureParams
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Build
 import android.util.Rational
 import androidx.core.content.ContextCompat
@@ -61,6 +62,12 @@ class MainActivity : FlutterActivity() {
                     "stopCaptureService" -> {
                         stopService(Intent(this, CaptureService::class.java))
                         result.success(null)
+                    }
+                    "openUrl" -> try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.arguments as String)))
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("open", e.message, null)
                     }
                     "startGameAudio" -> result.success(GameAudioMixer.start(this))
                     "stopGameAudio" -> {
