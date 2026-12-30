@@ -77,6 +77,36 @@ class _CallScreenState extends State<CallScreen> {
     });
   }
 
+  /// Layar satu tujuan selama berbagi game dari perangkat ini (Android).
+  Widget? _shareScreen() {
+    if (call.inPip || Platform.isIOS) return null;
+    switch (call.shareStep) {
+      case ShareStep.asking:
+        return SharePermissionScreen(androidSdk: call.androidSdk);
+      case ShareStep.starting when !call.iAmSharing:
+        return SharePermissionScreen(androidSdk: call.androidSdk, starting: true);
+      case ShareStep.denied when !call.cousinSharing:
+        return ShareRetryScreen(onRetry: widget.onShare, onBack: call.cancelShareRetry);
+      default:
+        break;
+    }
+    if (!call.iAmSharing) return null;
+    if (!call.wentToGame) {
+      return OpenGameScreen(
+        cousinName: widget.cousin.name,
+        robloxInstalled: call.robloxInstalled,
+        onOpen: call.openGame,
+      );
+    }
+    return StopSharingScreen(
+      cousinName: widget.cousin.name,
+      cousinAvatar: widget.cousin.avatarId,
+      cousinPhoto: widget.cousin.photo,
+      onStop: call.stopSharing,
+      onBackToGame: call.openGame,
+    );
+  }
+
   List<Widget> _actions(double size, bool labels) {
     final sharing = call.iAmSharing;
     return [
@@ -236,42 +266,13 @@ class _CallScreenState extends State<CallScreen> {
     ),
   );
 
-  /// Layar satu tujuan selama berbagi game dari perangkat ini (Android).
-  Widget? _shareScreen() {
-    if (call.inPip || Platform.isIOS) return null;
-    switch (call.shareStep) {
-      case ShareStep.asking:
-        return SharePermissionScreen(androidSdk: call.androidSdk);
-      case ShareStep.starting when !call.iAmSharing:
-        return SharePermissionScreen(androidSdk: call.androidSdk, starting: true);
-      case ShareStep.denied when !call.cousinSharing:
-        return ShareRetryScreen(onRetry: widget.onShare, onBack: call.cancelShareRetry);
-      default:
-        break;
-    }
-    if (!call.iAmSharing) return null;
-    if (!call.wentToGame) {
-      return OpenGameScreen(
-        cousinName: widget.cousin.name,
-        robloxInstalled: call.robloxInstalled,
-        onOpen: call.openGame,
-      );
-    }
-    return StopSharingScreen(
-      cousinName: widget.cousin.name,
-      cousinAvatar: widget.cousin.avatarId,
-      cousinPhoto: widget.cousin.photo,
-      onStop: call.stopSharing,
-      onBackToGame: call.openGame,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final share = _shareScreen();
-    if (share != null) return share;
     final Widget body;
-    if (call.inPip) {
+    final share = _shareScreen();
+    if (share != null) {
+      body = share;
+    } else if (call.inPip) {
       // Jendela kecil di atas game (Android): dua gelembung wajah, tanpa
       // tombol. Sepupu lebih besar, aku lebih kecil.
       body = LayoutBuilder(builder: (context, c) {
